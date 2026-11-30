@@ -1,0 +1,3 @@
+{
+  "install": "set -euo pipefail; if [ -f go.mod ]; then go mod download; fi"
+}

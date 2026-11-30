@@ -1,0 +1,46 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sakuusaha
+          POSTGRES_PASSWORD: sakuusaha_test_password
+          POSTGRES_DB: sakuusaha_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U sakuusaha -d sakuusaha_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run Go unit and PostgreSQL integration tests
+        env:
+          TEST_DATABASE_URL: postgres://sakuusaha:sakuusaha_test_password@localhost:5432/sakuusaha_test?sslmode=disable
+        run: go test -race -v ./...

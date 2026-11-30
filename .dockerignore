@@ -1,0 +1,8 @@
+.git
+bin/
+tmp/
+.env
+.env.*
+!.env.example
+*.out
+coverage.txt
