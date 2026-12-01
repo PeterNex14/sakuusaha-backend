@@ -12,12 +12,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/PeterNex14/sakuusaha-backend/internal/health"
 	"github.com/PeterNex14/sakuusaha-backend/internal/platform/config"
+	"github.com/PeterNex14/sakuusaha-backend/internal/platform/db"
 )
 
-func newRouter() http.Handler {
+func newRouter(pinger health.Pinger) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
@@ -25,6 +27,7 @@ func newRouter() http.Handler {
 	r.Use(middleware.Timeout(30 * time.Second))
 
 	r.Get("/healthz", health.Handler)
+	r.Get("/readyz", health.ReadinessHandler(pinger))
 	return r
 }
 
@@ -32,9 +35,28 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg := config.Load()
 
+	var pool *pgxpool.Pool
+	if cfg.DatabaseURL != "" {
+		var err error
+		pool, err = db.NewPool(context.Background(), cfg.DatabaseURL)
+		if err != nil {
+			logger.Error("failed to connect to database", "error", err)
+			os.Exit(1)
+		}
+		defer pool.Close()
+		logger.Info("connected to postgresql")
+	} else {
+		logger.Warn("DATABASE_URL not set; /readyz will return 503 until configured")
+	}
+
+	var pinger health.Pinger
+	if pool != nil {
+		pinger = pool
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           newRouter(),
+		Handler:           newRouter(pinger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
